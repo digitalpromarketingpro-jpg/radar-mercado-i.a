@@ -7,6 +7,7 @@ interface SentimentGaugeProps {
   bull: number
   bear: number
   neutral: number
+  total: number
 }
 
 function label(score: number) {
@@ -17,7 +18,7 @@ function label(score: number) {
   return { text: 'Medo', tone: 'text-bear' }
 }
 
-export function SentimentGauge({ score, bull, bear, neutral }: SentimentGaugeProps) {
+export function SentimentGauge({ score, bull, bear, neutral, total }: SentimentGaugeProps) {
   const [animated, setAnimated] = useState(0)
 
   useEffect(() => {
@@ -89,6 +90,9 @@ export function SentimentGauge({ score, bull, bear, neutral }: SentimentGaugePro
         <Legend dot="bg-bull" value={bull} label="Alta" />
         <Legend dot="bg-neutral" value={neutral} label="Neutro" />
         <Legend dot="bg-bear" value={bear} label="Baixa" />
+      </div>
+      <div className="mt-3 text-center text-xs uppercase tracking-[0.24em] text-muted-foreground">
+        {total} ativos monitorados
       </div>
     </div>
   )

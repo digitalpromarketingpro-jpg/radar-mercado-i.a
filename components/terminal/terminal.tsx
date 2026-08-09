@@ -10,7 +10,11 @@ import { cn } from '@/lib/utils'
 
 const timeframes = ['15m', '1H', '4H', '1D', '1S']
 
-export function Terminal() {
+interface TerminalProps {
+  refreshKey: number
+}
+
+export function Terminal({ refreshKey }: TerminalProps) {
   const [symbol, setSymbol] = useState('PETR4')
   const [tf, setTf] = useState('4H')
   const [assets, setAssets] = useState<AssetSeries[]>([])
@@ -26,7 +30,7 @@ export function Terminal() {
     async function fetchMarketData() {
       try {
         setLoading(true)
-        const response = await fetch('/api/market')
+        const response = await fetch('/api/market', { cache: 'no-store' })
         const data = await response.json()
         setAssets(Array.isArray(data) ? data : [])
       } catch (error) {
@@ -38,17 +42,7 @@ export function Terminal() {
     }
 
     fetchMarketData()
-  }, [])
-
-  const active = useMemo<AssetSeries>(
-    () => assets.find((a) => a.symbol === symbol) ?? assets[0],
-    [assets, symbol],
-  )
-  const sentiment = useMemo(() => marketSentiment(assets), [assets])
-  const positive = active?.change >= 0
-
-  const dayHigh = active?.candles?.length ? Math.max(...active.candles.slice(-6).map((c) => c.high)) : 0
-  const dayLow = active?.candles?.length ? Math.min(...active.candles.slice(-6).map((c) => c.low)) : 0
+  }, [refreshKey])
 
   useEffect(() => {
     async function fetchAI() {
@@ -61,6 +55,7 @@ export function Terminal() {
       try {
         const response = await fetch('/api/analyze', {
           method: 'POST',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ symbol }),
         })
@@ -80,7 +75,18 @@ export function Terminal() {
     if (symbol) {
       fetchAI()
     }
-  }, [symbol])
+  }, [symbol, refreshKey])
+
+  const active = useMemo<AssetSeries>(
+    () => assets.find((a) => a.symbol === symbol) ?? assets[0],
+    [assets, symbol],
+  )
+  const sentiment = useMemo(() => marketSentiment(assets), [assets])
+  const positive = active?.change >= 0
+
+  const dayHigh = active?.candles?.length ? Math.max(...active.candles.slice(-6).map((c) => c.high)) : 0
+  const dayLow = active?.candles?.length ? Math.min(...active.candles.slice(-6).map((c) => c.low)) : 0
+
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 pb-16 pt-6 md:px-8">
@@ -182,10 +188,12 @@ export function Terminal() {
               </h2>
             </div>
             <SentimentGauge
+              key={refreshKey}
               score={sentiment.score}
               bull={sentiment.bull}
               bear={sentiment.bear}
               neutral={sentiment.neutral}
+              total={sentiment.total}
             />
           </div>
 

@@ -2,11 +2,13 @@
 
 import { Activity, Radar, Sparkles, Loader2 } from 'lucide-react'
 import { useEffect, useState, useTransition } from 'react'
-import { useRouter } from 'next/navigation'
 
-export function TerminalHeader() {
+interface TerminalHeaderProps {
+  onAnalyze: () => void
+}
+
+export function TerminalHeader({ onAnalyze }: TerminalHeaderProps) {
   const [now, setNow] = useState<string>('')
-  const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
   useEffect(() => {
@@ -23,10 +25,9 @@ export function TerminalHeader() {
     return () => clearInterval(id)
   }, [])
 
-  // Função que faz o botão funcionar e recarregar os dados da IA
   const handleAnalyze = () => {
     startTransition(() => {
-      router.refresh()
+      onAnalyze()
     })
   }
 
@@ -43,7 +44,6 @@ export function TerminalHeader() {
               Radar de Mercado <span className="text-primary">IA</span>
             </h1>
             <p className="hidden text-xs text-muted-foreground sm:block">
-              Motor de sentimento quantitativo · Groq LLaMA 3.1
             </p>
           </div>
         </div>

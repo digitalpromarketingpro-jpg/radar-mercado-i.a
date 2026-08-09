@@ -52,7 +52,7 @@
   --radius: 0.875rem;
 
   /* Deep, cool near-black terminal surface */
-  --background: oklch(0.155 0.012 264);
+  --background: oklch(0.05 0.01 264);
   --foreground: oklch(0.96 0.005 264);
 
   --panel: oklch(0.185 0.014 264);

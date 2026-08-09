@@ -1,7 +1,12 @@
+'use client'
+
+import { useState } from 'react'
 import { TerminalHeader } from '@/components/terminal/terminal-header'
 import { Terminal } from '@/components/terminal/terminal'
 
 export default function Page() {
+  const [refreshKey, setRefreshKey] = useState(0)
+
   return (
     <div className="relative min-h-screen">
       {/* Ambient background */}
@@ -15,8 +20,8 @@ export default function Page() {
         aria-hidden
       />
       <div className="relative">
-        <TerminalHeader />
-        <Terminal />
+        <TerminalHeader onAnalyze={() => setRefreshKey((prev) => prev + 1)} />
+        <Terminal refreshKey={refreshKey} />
       </div>
     </div>
   )
