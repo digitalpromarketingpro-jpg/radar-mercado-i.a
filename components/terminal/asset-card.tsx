@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, Minus, Sparkles, BrainCircuit } from 'lucide-react'
 import type { AssetSeries } from '@/lib/market-data'
 import { formatPrice } from '@/lib/market-data'
 import { Sparkline } from './sparkline'
@@ -16,9 +16,10 @@ interface AssetCardProps {
   asset: AssetSeries
   active: boolean
   onSelect: () => void
+  hasPredictive?: boolean
 }
 
-export function AssetCard({ asset, active, onSelect }: AssetCardProps) {
+export function AssetCard({ asset, active, onSelect, hasPredictive }: AssetCardProps) {
   const positive = asset.change >= 0
   const meta = trendMeta[asset.trend]
 
@@ -42,6 +43,12 @@ export function AssetCard({ asset, active, onSelect }: AssetCardProps) {
             {active && (
               <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-primary">
                 No gráfico
+              </span>
+            )}
+            {hasPredictive && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-400/10 border border-blue-400/20 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-blue-400">
+                <BrainCircuit className="h-2.5 w-2.5" />
+                Multi-IA
               </span>
             )}
           </div>

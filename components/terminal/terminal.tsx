@@ -1,11 +1,13 @@
 'use client'
 
 import { useMemo, useState, useEffect } from 'react'
-import { ArrowDownRight, ArrowUpRight, ChartCandlestick, TrendingUp, Loader2 } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, ChartCandlestick, TrendingUp, Loader2, Zap, Gem, FlaskConical } from 'lucide-react'
 import { formatPrice, marketSentiment, type AssetSeries } from '@/lib/market-data'
+import type { PredictiveAnalysis } from '@/lib/ai-orchestrator'
 import { PriceChart } from './price-chart'
 import { SentimentGauge } from './sentiment-gauge'
 import { AssetCard } from './asset-card'
+import { RiskBadge } from './risk-badge'
 import { cn } from '@/lib/utils'
 
 const timeframes = ['15m', '1H', '4H', '1D', '1S']
@@ -24,7 +26,14 @@ export function Terminal({ refreshKey }: TerminalProps) {
     summary: 'Aguardando inicialização da IA...',
     trend: 'neutra',
     loading: true,
+    groqInsight: '',
+    geminiInsight: '',
+    sources: [] as string[],
+    latencyMs: 0,
   })
+
+  const [predictiveData, setPredictiveData] = useState<PredictiveAnalysis | null>(null)
+  const [predictiveLoading, setPredictiveLoading] = useState(true)
 
   useEffect(() => {
     async function fetchMarketData() {
@@ -49,7 +58,7 @@ export function Terminal({ refreshKey }: TerminalProps) {
       setAiAnalysis((prev) => ({
         ...prev,
         loading: true,
-        summary: 'Consultando notícias e processando sentimento do modelo...',
+        summary: 'Consultando agentes IA e processando sentimento multi-modelo...',
       }))
 
       try {
@@ -62,18 +71,60 @@ export function Terminal({ refreshKey }: TerminalProps) {
         const data = await response.json()
 
         if (data.summary) {
-          setAiAnalysis({ summary: data.summary, trend: data.trend, loading: false })
+          setAiAnalysis({
+            summary: data.summary,
+            trend: data.trend,
+            loading: false,
+            groqInsight: data.groqInsight || '',
+            geminiInsight: data.geminiInsight || '',
+            sources: data.sources || [],
+            latencyMs: data.latencyMs || 0,
+          })
         } else {
           setAiAnalysis((prev) => ({ ...prev, loading: false, summary: 'Não foi possível gerar a análise agora.' }))
         }
       } catch (error) {
         console.error(error)
-        setAiAnalysis({ summary: 'Erro de conexão com a API da Groq/News.', trend: 'neutra', loading: false })
+        setAiAnalysis({
+          summary: 'Erro de conexão com os agentes IA.',
+          trend: 'neutra',
+          loading: false,
+          groqInsight: '',
+          geminiInsight: '',
+          sources: [],
+          latencyMs: 0,
+        })
       }
     }
 
     if (symbol) {
       fetchAI()
+    }
+  }, [symbol, refreshKey])
+
+  // Fetch predictive data from multi-agent endpoint
+  useEffect(() => {
+    async function fetchPredictive() {
+      setPredictiveLoading(true)
+      try {
+        const response = await fetch('/api/predict', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ symbol }),
+        })
+        const data: PredictiveAnalysis = await response.json()
+        setPredictiveData(data)
+      } catch (error) {
+        console.error('[Predict]', error)
+        setPredictiveData(null)
+      } finally {
+        setPredictiveLoading(false)
+      }
+    }
+
+    if (symbol) {
+      fetchPredictive()
     }
   }, [symbol, refreshKey])
 
@@ -202,16 +253,43 @@ export function Terminal({ refreshKey }: TerminalProps) {
               Leitura da IA
             </h3>
             
-            {/* --- NOVO: Mostra o estado de carregamento ou o texto gerado pela IA --- */}
-            <p className="text-sm leading-relaxed text-foreground/90">
-              {aiAnalysis.loading ? (
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" /> Analisando mercado...
-                </span>
-              ) : (
-                aiAnalysis.summary
-              )}
-            </p>
+            {/* AI Analysis with multi-agent insights */}
+            {aiAnalysis.loading ? (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+                <Loader2 className="h-4 w-4 animate-spin" /> Analisando mercado com múltiplos agentes…
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* Groq insight */}
+                {aiAnalysis.groqInsight && (
+                  <div className="rounded-lg border border-border/50 bg-panel/40 px-3 py-2">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <Zap className="h-3 w-3 text-amber-400" />
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-amber-400/80">Técnico · Groq</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-foreground/85">{aiAnalysis.groqInsight}</p>
+                  </div>
+                )}
+
+                {/* Gemini insight */}
+                {aiAnalysis.geminiInsight && (
+                  <div className="rounded-lg border border-border/50 bg-panel/40 px-3 py-2">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <Gem className="h-3 w-3 text-blue-400" />
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-blue-400/80">Macro · Gemini</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-foreground/85">{aiAnalysis.geminiInsight}</p>
+                  </div>
+                )}
+
+                {/* Fallback: if no individual insights, show summary */}
+                {!aiAnalysis.groqInsight && !aiAnalysis.geminiInsight && (
+                  <p className="text-sm leading-relaxed text-foreground/90">
+                    {aiAnalysis.summary}
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="mt-4 flex items-center justify-between rounded-xl border border-border/60 bg-panel/60 px-3 py-2.5">
               <span className="text-xs text-muted-foreground">Recomendação do modelo</span>
@@ -225,11 +303,28 @@ export function Terminal({ refreshKey }: TerminalProps) {
                       : 'text-neutral',
                 )}
               >
-                {/* Mantido como texto estático (sem botão) como você solicitou */}
                 {aiAnalysis.trend === 'baixa' ? 'Reduzir' : aiAnalysis.trend === 'alta' ? 'Acumular' : 'Aguardar'}
               </span>
             </div>
+
+            {/* Source + latency footer */}
+            {!aiAnalysis.loading && aiAnalysis.sources.length > 0 && (
+              <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  {aiAnalysis.sources.includes('groq') && <Zap className="h-2.5 w-2.5 text-amber-400" />}
+                  {aiAnalysis.sources.includes('gemini') && <Gem className="h-2.5 w-2.5 text-blue-400" />}
+                  {aiAnalysis.sources.includes('simulated') && <FlaskConical className="h-2.5 w-2.5" />}
+                  {aiAnalysis.sources.join(' + ')}
+                </span>
+                {aiAnalysis.latencyMs > 0 && (
+                  <span className="tabular">{aiAnalysis.latencyMs}ms</span>
+                )}
+              </div>
+            )}
           </div>
+
+          {/* Risk Matrix Badge — NEW */}
+          <RiskBadge data={predictiveData} loading={predictiveLoading} />
         </aside>
       </div>
 
@@ -248,6 +343,7 @@ export function Terminal({ refreshKey }: TerminalProps) {
               asset={a}
               active={a.symbol === symbol}
               onSelect={() => setSymbol(a.symbol)}
+              hasPredictive={predictiveData?.symbol === a.symbol}
             />
           ))}
         </div>
