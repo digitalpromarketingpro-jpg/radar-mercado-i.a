@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
 import YahooFinance from 'yahoo-finance2'
 import { assets as fallbackAssets, type AssetSeries, type Candle } from '@/lib/market-data'
-
-export const dynamic = 'force-dynamic'
+export const revalidate = 60 // Revalida a cada 60 segundos (ISR cache)
 
 const yahooFinance = new YahooFinance()
 
@@ -48,7 +47,7 @@ function toSummary(symbol: string, change: number, price: number) {
   return `${symbol} ${direction} para ${formatted} no cenário atual, com movimento refletindo o sentimento do mercado.`
 }
 
-function normalizeCandles(quotes: Array<{ timestamp?: number; date?: string; open?: number; high?: number; low?: number; close?: number; volume?: number }>): Candle[] {
+function normalizeCandles(quotes: Array<{ timestamp?: number | null; date?: string | Date | null; open?: number | null; high?: number | null; low?: number | null; close?: number | null; volume?: number | null }>): Candle[] {
   if (!quotes?.length) return []
 
   return quotes

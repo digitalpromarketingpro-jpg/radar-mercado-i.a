@@ -1,6 +1,6 @@
 'use client'
 
-import { Loader2, ShieldAlert, Zap, Gem, FlaskConical } from 'lucide-react'
+import { Loader2, ShieldAlert, Zap, FlaskConical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type {
   PredictiveAnalysis,
@@ -49,7 +49,6 @@ const impactColors = {
 
 const sourceIcons: Record<AgentSource, { icon: typeof Zap; label: string; cls: string }> = {
   groq: { icon: Zap, label: 'Groq', cls: 'text-amber-400' },
-  gemini: { icon: Gem, label: 'Gemini', cls: 'text-blue-400' },
   simulated: { icon: FlaskConical, label: 'Simulado', cls: 'text-muted-foreground' },
 }
 

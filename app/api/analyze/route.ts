@@ -18,7 +18,6 @@ export async function POST(request: Request) {
       confidence: analysis.confidence,
       riskLevel: analysis.riskLevel,
       groqInsight: analysis.groqInsight,
-      geminiInsight: analysis.geminiInsight,
       sources: analysis.sources,
       latencyMs: analysis.latencyMs,
     })

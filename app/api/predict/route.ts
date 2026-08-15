@@ -21,7 +21,6 @@ export async function POST(request: Request) {
         riskLevel: 'moderado',
         summary: 'Erro ao processar predição — dados de fallback retornados.',
         groqInsight: 'Indisponível',
-        geminiInsight: 'Indisponível',
         signals: [],
         sources: ['simulated'],
         latencyMs: 0,

@@ -27,7 +27,6 @@ export function Terminal({ refreshKey }: TerminalProps) {
     trend: 'neutra',
     loading: true,
     groqInsight: '',
-    geminiInsight: '',
     sources: [] as string[],
     latencyMs: 0,
   })
@@ -53,12 +52,55 @@ export function Terminal({ refreshKey }: TerminalProps) {
     fetchMarketData()
   }, [refreshKey])
 
+  // ─── REALTIME SIMULATION TICKER ─────────────────────────────────────────────
+  useEffect(() => {
+    if (assets.length === 0) return
+
+    const interval = setInterval(() => {
+      setAssets((prev) =>
+        prev.map((asset) => {
+          // Generate noise between -0.05% and +0.05%
+          const noise = 1 + (Math.random() * 0.001 - 0.0005)
+          const newPrice = asset.price * noise
+
+          const newCandles = [...(asset.candles || [])]
+          if (newCandles.length > 0) {
+            const lastIdx = newCandles.length - 1
+            const last = newCandles[lastIdx]
+            
+            // Update the latest candle to simulate a live tick
+            newCandles[lastIdx] = {
+              ...last,
+              close: newPrice,
+              high: Math.max(last.high, newPrice),
+              low: Math.min(last.low, newPrice),
+              volume: last.volume + Math.floor(Math.random() * 5000),
+            }
+          }
+
+          // Estimate the new percentage change relatively
+          const ratio = newPrice / asset.price
+          const newChange = (asset.change + 100) * ratio - 100
+
+          return {
+            ...asset,
+            price: newPrice,
+            change: newChange,
+            candles: newCandles,
+          }
+        })
+      )
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [assets.length]) // Only bind when assets are loaded
+
   useEffect(() => {
     async function fetchAI() {
       setAiAnalysis((prev) => ({
         ...prev,
         loading: true,
-        summary: 'Consultando agentes IA e processando sentimento multi-modelo...',
+        summary: 'Consultando agente de IA e processando sentimento...',
       }))
 
       try {
@@ -76,7 +118,6 @@ export function Terminal({ refreshKey }: TerminalProps) {
             trend: data.trend,
             loading: false,
             groqInsight: data.groqInsight || '',
-            geminiInsight: data.geminiInsight || '',
             sources: data.sources || [],
             latencyMs: data.latencyMs || 0,
           })
@@ -90,7 +131,6 @@ export function Terminal({ refreshKey }: TerminalProps) {
           trend: 'neutra',
           loading: false,
           groqInsight: '',
-          geminiInsight: '',
           sources: [],
           latencyMs: 0,
         })
@@ -174,8 +214,8 @@ export function Terminal({ refreshKey }: TerminalProps) {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Chart panel */}
-        <section className="flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card/60 lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 px-5 py-4">
+        <section className="flex flex-col overflow-hidden rounded-2xl border border-border/40 bg-card/60 backdrop-blur-xl shadow-xl shadow-black/5 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/40 bg-card/40 px-5 py-4">
             <div className="flex items-baseline gap-3">
               <div className="flex items-center gap-2">
                 <ChartCandlestick className="h-5 w-5 text-primary" />
@@ -231,7 +271,7 @@ export function Terminal({ refreshKey }: TerminalProps) {
 
         {/* Sentiment sidebar */}
         <aside className="flex flex-col gap-5">
-          <div className="rounded-2xl border border-border/70 bg-card/60 p-5">
+          <div className="rounded-2xl border border-border/40 bg-card/60 backdrop-blur-xl shadow-lg shadow-black/5 p-5">
             <div className="mb-4 flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-primary" />
               <h2 className="text-sm font-semibold uppercase tracking-wider">
@@ -248,15 +288,15 @@ export function Terminal({ refreshKey }: TerminalProps) {
             />
           </div>
 
-          <div className="rounded-2xl border border-border/70 bg-card/60 p-5">
-            <h3 className="mb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          <div className="rounded-2xl border border-border/40 bg-card/60 backdrop-blur-xl shadow-lg shadow-black/5 p-5 transition-colors hover:border-border/60">
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Leitura da IA
             </h3>
             
-            {/* AI Analysis with multi-agent insights */}
+            {/* AI Analysis */}
             {aiAnalysis.loading ? (
               <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-                <Loader2 className="h-4 w-4 animate-spin" /> Analisando mercado com múltiplos agentes…
+                <Loader2 className="h-4 w-4 animate-spin" /> Analisando mercado com IA…
               </div>
             ) : (
               <div className="space-y-3">
@@ -271,19 +311,8 @@ export function Terminal({ refreshKey }: TerminalProps) {
                   </div>
                 )}
 
-                {/* Gemini insight */}
-                {aiAnalysis.geminiInsight && (
-                  <div className="rounded-lg border border-border/50 bg-panel/40 px-3 py-2">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Gem className="h-3 w-3 text-blue-400" />
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-blue-400/80">Macro · Gemini</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-foreground/85">{aiAnalysis.geminiInsight}</p>
-                  </div>
-                )}
-
                 {/* Fallback: if no individual insights, show summary */}
-                {!aiAnalysis.groqInsight && !aiAnalysis.geminiInsight && (
+                {!aiAnalysis.groqInsight && (
                   <p className="text-sm leading-relaxed text-foreground/90">
                     {aiAnalysis.summary}
                   </p>
@@ -291,15 +320,15 @@ export function Terminal({ refreshKey }: TerminalProps) {
               </div>
             )}
 
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-border/60 bg-panel/60 px-3 py-2.5">
-              <span className="text-xs text-muted-foreground">Recomendação do modelo</span>
+            <div className="mt-4 flex items-center justify-between rounded-xl border border-border/40 bg-gradient-to-br from-panel/80 to-panel/40 px-3 py-2.5 shadow-sm">
+              <span className="text-xs font-medium text-muted-foreground">Recomendação do modelo</span>
               <span
                 className={cn(
-                  'text-sm font-semibold',
+                  'text-sm font-bold',
                   aiAnalysis.trend === 'baixa'
-                    ? 'text-bear'
+                    ? 'text-bear drop-shadow-[0_0_8px_rgba(239,68,68,0.5)]'
                     : aiAnalysis.trend === 'alta'
-                      ? 'text-bull'
+                      ? 'text-bull drop-shadow-[0_0_8px_rgba(34,197,94,0.5)]'
                       : 'text-neutral',
                 )}
               >
@@ -312,7 +341,6 @@ export function Terminal({ refreshKey }: TerminalProps) {
               <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
                 <span className="flex items-center gap-1">
                   {aiAnalysis.sources.includes('groq') && <Zap className="h-2.5 w-2.5 text-amber-400" />}
-                  {aiAnalysis.sources.includes('gemini') && <Gem className="h-2.5 w-2.5 text-blue-400" />}
                   {aiAnalysis.sources.includes('simulated') && <FlaskConical className="h-2.5 w-2.5" />}
                   {aiAnalysis.sources.join(' + ')}
                 </span>

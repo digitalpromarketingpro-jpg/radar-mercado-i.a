@@ -8,7 +8,7 @@ export type Trend = 'alta' | 'baixa' | 'neutra'
 export type RiskLevel = 'baixo' | 'moderado' | 'elevado' | 'crítico'
 export type SignalImpact = 'positive' | 'negative' | 'neutral'
 export type SignalType = 'technical' | 'macro' | 'sentiment' | 'risk'
-export type AgentSource = 'groq' | 'gemini' | 'simulated'
+export type AgentSource = 'groq' | 'simulated'
 
 export interface Signal {
   type: SignalType
@@ -24,7 +24,6 @@ export interface PredictiveAnalysis {
   riskLevel: RiskLevel
   summary: string
   groqInsight: string
-  geminiInsight: string
   signals: Signal[]
   sources: AgentSource[]
   latencyMs: number
@@ -35,13 +34,6 @@ export interface PredictiveAnalysis {
 interface GroqAgentResult {
   tendencia: Trend
   confianca: number
-  insight: string
-  sinais: Array<{ tipo: string; label: string; valor: string; impacto: string }>
-}
-
-interface GeminiAgentResult {
-  tendencia: Trend
-  confianca: number
   risco: RiskLevel
   insight: string
   sinais: Array<{ tipo: string; label: string; valor: string; impacto: string }>
@@ -49,18 +41,19 @@ interface GeminiAgentResult {
 
 // ─── Groq Agent ─────────────────────────────────────────────────────────────
 
-const GROQ_SYSTEM_PROMPT = `Você é um analista financeiro quantitativo especializado em análise técnica.
+const GROQ_SYSTEM_PROMPT = `Você é um analista financeiro quantitativo especializado em análise técnica e macro.
 Retorne ESTRITAMENTE um JSON válido (sem markdown, sem backticks) com estas chaves:
 {
   "tendencia": "alta" | "baixa" | "neutra",
   "confianca": número de 0 a 100,
-  "insight": "frase curta sobre o cenário técnico",
+  "risco": "baixo" | "moderado" | "elevado" | "crítico",
+  "insight": "frase curta sobre o cenário geral",
   "sinais": [
-    { "tipo": "technical", "label": "nome do sinal", "valor": "descrição curta", "impacto": "positive" | "negative" | "neutral" }
+    { "tipo": "technical" | "macro", "label": "nome do sinal", "valor": "descrição curta", "impacto": "positive" | "negative" | "neutral" }
   ]
 }
-Foque em: momentum, suporte/resistência, volume, padrões de candlestick.
-Máximo 3 sinais. Seja direto e analítico.`
+Foque em: momentum, notícias do mercado, fluxo e dados técnicos.
+Máximo 5 sinais. Seja direto e analítico.`
 
 async function callGroqAgent(
   symbol: string,
@@ -93,64 +86,6 @@ async function callGroqAgent(
   }
 
   return JSON.parse(data.choices[0].message.content) as GroqAgentResult
-}
-
-// ─── Gemini Agent ───────────────────────────────────────────────────────────
-
-const GEMINI_SYSTEM_PROMPT = `Você é um analista macroeconômico sênior especializado em gestão de risco.
-Retorne ESTRITAMENTE um JSON válido (sem markdown, sem backticks) com estas chaves:
-{
-  "tendencia": "alta" | "baixa" | "neutra",
-  "confianca": número de 0 a 100,
-  "risco": "baixo" | "moderado" | "elevado" | "crítico",
-  "insight": "frase curta sobre o cenário macro e risco",
-  "sinais": [
-    { "tipo": "macro" | "sentiment" | "risk", "label": "nome do sinal", "valor": "descrição curta", "impacto": "positive" | "negative" | "neutral" }
-  ]
-}
-Foque em: impacto de notícias, política monetária, fluxo cambial, risco sistêmico, correlação entre ativos.
-Máximo 3 sinais. Seja direto e analítico.`
-
-async function callGeminiAgent(
-  symbol: string,
-  context: string,
-): Promise<GeminiAgentResult> {
-  const apiKey = process.env.GEMINI_API_KEY
-  if (!apiKey) throw new Error('GEMINI_API_KEY não configurada')
-
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=${apiKey}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                text: `${GEMINI_SYSTEM_PROMPT}\n\nAtivo: ${symbol}. Contexto: ${context}`,
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 512,
-          responseMimeType: 'application/json',
-        },
-      }),
-    },
-  )
-
-  const data = await response.json()
-  if (!response.ok) {
-    throw new Error(data.error?.message || `Gemini HTTP ${response.status}`)
-  }
-
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text
-  if (!text) throw new Error('Gemini retornou resposta vazia')
-
-  return JSON.parse(text) as GeminiAgentResult
 }
 
 // ─── Consolidation ──────────────────────────────────────────────────────────
@@ -196,75 +131,27 @@ function clamp(n: number, min: number, max: number): number {
 
 function consolidateResults(
   groqResult: GroqAgentResult | null,
-  geminiResult: GeminiAgentResult | null,
 ): Omit<PredictiveAnalysis, 'symbol' | 'sources' | 'latencyMs'> {
-  // Trend — weighted vote
-  const trendScores: Record<Trend, number> = { alta: 0, baixa: 0, neutra: 0 }
+  // Trend
+  const trend = groqResult ? normalizeTrend(groqResult.tendencia) : 'neutra'
+  
+  // Confidence
+  const confidence = groqResult ? clamp(groqResult.confianca ?? 50, 0, 100) : 50
 
-  if (groqResult) {
-    trendScores[normalizeTrend(groqResult.tendencia)] += GROQ_WEIGHT
-  }
-  if (geminiResult) {
-    trendScores[normalizeTrend(geminiResult.tendencia)] += GEMINI_WEIGHT
-  }
-
-  const trend = (Object.entries(trendScores).sort(
-    (a, b) => b[1] - a[1],
-  )[0][0]) as Trend
-
-  // Confidence — weighted average
-  const groqConf = groqResult ? clamp(groqResult.confianca ?? 50, 0, 100) : 0
-  const geminiConf = geminiResult ? clamp(geminiResult.confianca ?? 50, 0, 100) : 0
-  const totalWeight =
-    (groqResult ? GROQ_WEIGHT : 0) + (geminiResult ? GEMINI_WEIGHT : 0)
-  const confidence = totalWeight > 0
-    ? Math.round(
-        (groqConf * (groqResult ? GROQ_WEIGHT : 0) +
-          geminiConf * (geminiResult ? GEMINI_WEIGHT : 0)) /
-          totalWeight,
-      )
-    : 50
-
-  // Risk — prefer Gemini's assessment, fallback to derived
-  const riskLevel = geminiResult
-    ? normalizeRisk(geminiResult.risco)
-    : confidence < 40
-      ? 'elevado'
-      : confidence < 60
-        ? 'moderado'
-        : 'baixo'
+  // Risk
+  const riskLevel = groqResult ? normalizeRisk(groqResult.risco) : confidence < 40 ? 'elevado' : confidence < 60 ? 'moderado' : 'baixo'
 
   // Insights
-  const groqInsight = groqResult?.insight || 'Agente técnico indisponível.'
-  const geminiInsight = geminiResult?.insight || 'Agente macro indisponível.'
+  const groqInsight = groqResult?.insight || 'Agente de IA indisponível.'
+  const summary = groqInsight
 
-  // Summary
-  const summary =
-    geminiResult && groqResult
-      ? `${groqInsight} ${geminiInsight}`
-      : geminiResult
-        ? geminiInsight
-        : groqInsight
-
-  // Signals — merge both agents, cap at 5
+  // Signals
   const signals: Signal[] = []
-
   if (groqResult?.sinais) {
-    for (const s of groqResult.sinais.slice(0, 3)) {
+    for (const s of groqResult.sinais.slice(0, 5)) {
       signals.push({
         type: normalizeSignalType(s.tipo),
-        label: s.label || 'Sinal técnico',
-        value: s.valor || '',
-        impact: normalizeImpact(s.impacto),
-      })
-    }
-  }
-
-  if (geminiResult?.sinais) {
-    for (const s of geminiResult.sinais.slice(0, 3)) {
-      signals.push({
-        type: normalizeSignalType(s.tipo),
-        label: s.label || 'Sinal macro',
+        label: s.label || 'Sinal',
         value: s.valor || '',
         impact: normalizeImpact(s.impacto),
       })
@@ -277,8 +164,7 @@ function consolidateResults(
     riskLevel,
     summary,
     groqInsight,
-    geminiInsight,
-    signals: signals.slice(0, 5),
+    signals,
   }
 }
 
@@ -296,8 +182,6 @@ const SIMULATED_DATA: Record<
       'Pressão vendedora no setor de energia com queda do Brent. Cenário fiscal doméstico adiciona cautela ao papel.',
     groqInsight:
       'RSI em 38 com divergência negativa no MACD; suporte em R$ 36,80 sob teste.',
-    geminiInsight:
-      'Queda do petróleo Brent (-2,1%) e incerteza fiscal pressionam o setor de energia na B3.',
     signals: [
       { type: 'technical', label: 'RSI Sobrevendido', value: 'RSI em 38', impact: 'negative' },
       { type: 'macro', label: 'Brent em queda', value: '-2.1% no dia', impact: 'negative' },
@@ -312,8 +196,6 @@ const SIMULATED_DATA: Record<
       'Minério estável aguardando dados da China. Fluxo equilibrado entre compradores e vendedores.',
     groqInsight:
       'Bandas de Bollinger contraídas; lateralização com volume decrescente.',
-    geminiInsight:
-      'PMI chinês no limiar (50.1) gera indefinição sobre demanda por commodities metálicas.',
     signals: [
       { type: 'technical', label: 'Bollinger contraído', value: 'Volatilidade mínima', impact: 'neutral' },
       { type: 'macro', label: 'PMI China', value: '50.1 — limiar', impact: 'neutral' },
@@ -327,8 +209,6 @@ const SIMULATED_DATA: Record<
       'Fluxo institucional via ETFs mantém pressão compradora. Halving recente sustenta narrativa de escassez.',
     groqInsight:
       'Média de 200 períodos como suporte dinâmico; volume comprador acima da média em 3 dos últimos 5 dias.',
-    geminiInsight:
-      'Aprovação de ETFs spot na Ásia amplia demanda institucional; correlação com S&P 500 em alta.',
     signals: [
       { type: 'technical', label: 'MA200 como suporte', value: 'Preço acima da média', impact: 'positive' },
       { type: 'macro', label: 'ETFs institucionais', value: 'Fluxo positivo', impact: 'positive' },
@@ -343,8 +223,6 @@ const SIMULATED_DATA: Record<
       'Câmbio lateralizado à espera do Copom. Fluxo estrangeiro estável mantém o par sem tendência clara.',
     groqInsight:
       'Canal estreito entre R$ 5,38 e R$ 5,46; sem rompimento significativo.',
-    geminiInsight:
-      'Decisão do Copom na próxima semana pode definir direção; carry trade favorável ao real.',
     signals: [
       { type: 'technical', label: 'Canal lateral', value: 'R$ 5,38 — R$ 5,46', impact: 'neutral' },
       { type: 'macro', label: 'Copom', value: 'Decisão pendente', impact: 'neutral' },
@@ -358,8 +236,6 @@ const SIMULATED_DATA: Record<
       'Índice pressionado por realização em bancos e commodities. Expectativa de juros elevados reforça aversão.',
     groqInsight:
       'Suporte em 128.500 pts sob pressão; IFR14 em 42 com viés descendente.',
-    geminiInsight:
-      'Ata hawkish do Fed e incerteza fiscal doméstica drenam fluxo de renda variável.',
     signals: [
       { type: 'technical', label: 'IFR descendente', value: 'IFR14 em 42', impact: 'negative' },
       { type: 'macro', label: 'Fed hawkish', value: 'Ata com tom restritivo', impact: 'negative' },
@@ -376,9 +252,8 @@ function getSimulatedAnalysis(
       trend: 'neutra',
       confidence: 50,
       riskLevel: 'moderado',
-      summary: 'Dados preditivos simulados — conecte as APIs para análise real.',
-      groqInsight: 'Agente técnico em modo simulado.',
-      geminiInsight: 'Agente macro em modo simulado.',
+      summary: 'Dados preditivos simulados — conecte a API do Groq para análise real.',
+      groqInsight: 'Agente em modo simulado.',
       signals: [],
     }
   )
@@ -386,7 +261,15 @@ function getSimulatedAnalysis(
 
 // ─── News Fetcher (shared) ──────────────────────────────────────────────────
 
+const newsCache: Record<string, { content: string; timestamp: number }> = {}
+const NEWS_CACHE_TTL = 1000 * 60 * 15 // 15 minutos
+
 export async function fetchNewsContext(symbol: string): Promise<string> {
+  const now = Date.now()
+  if (newsCache[symbol] && now - newsCache[symbol].timestamp < NEWS_CACHE_TTL) {
+    return newsCache[symbol].content
+  }
+
   try {
     const newsKey = process.env.NEWS_API_KEY
     if (!newsKey) throw new Error('No news key')
@@ -404,12 +287,18 @@ export async function fetchNewsContext(symbol: string): Promise<string> {
     )
     const data = await res.json()
     if (res.ok && data.articles?.length) {
-      return data.articles.map((a: { title: string }) => a.title).join('. ')
+      const content = data.articles.map((a: { title: string }) => a.title).join('. ')
+      newsCache[symbol] = { content, timestamp: now }
+      return content
     }
   } catch {
     // silent fallback
   }
-  return `Mercado financeiro com movimentações recentes de liquidez para o ativo ${symbol}.`
+  
+  const fallback = `Mercado financeiro com movimentações recentes de liquidez para o ativo ${symbol}.`
+  // Armazena fallback em cache mas por apenas 1 minuto para evitar spams em caso de erro
+  newsCache[symbol] = { content: fallback, timestamp: now - NEWS_CACHE_TTL + 60000 }
+  return fallback
 }
 
 // ─── Main Orchestrator ──────────────────────────────────────────────────────
@@ -422,10 +311,8 @@ export async function orchestrateAnalysis(
   const newsContext = context || (await fetchNewsContext(symbol))
 
   const hasGroq = !!process.env.GROQ_API_KEY
-  const hasGemini = !!process.env.GEMINI_API_KEY
 
-  // If no APIs available, return simulated immediately
-  if (!hasGroq && !hasGemini) {
+  if (!hasGroq) {
     const simulated = getSimulatedAnalysis(symbol)
     return {
       symbol,
@@ -435,40 +322,16 @@ export async function orchestrateAnalysis(
     }
   }
 
-  // Parallel execution
-  const promises: [
-    Promise<GroqAgentResult> | Promise<never>,
-    Promise<GeminiAgentResult> | Promise<never>,
-  ] = [
-    hasGroq
-      ? callGroqAgent(symbol, newsContext)
-      : Promise.reject(new Error('Groq disabled')),
-    hasGemini
-      ? callGeminiAgent(symbol, newsContext)
-      : Promise.reject(new Error('Gemini disabled')),
-  ]
+  let groqResult: GroqAgentResult | null = null
 
-  const [groqSettled, geminiSettled] = await Promise.allSettled(promises)
-
-  const groqResult =
-    groqSettled.status === 'fulfilled'
-      ? (groqSettled.value as GroqAgentResult)
-      : null
-  const geminiResult =
-    geminiSettled.status === 'fulfilled'
-      ? (geminiSettled.value as GeminiAgentResult)
-      : null
-
-  if (groqSettled.status === 'rejected') {
-    console.error('[Orchestrator] Groq falhou:', groqSettled.reason)
-  }
-  if (geminiSettled.status === 'rejected') {
-    console.error('[Orchestrator] Gemini falhou:', geminiSettled.reason)
+  try {
+    groqResult = await callGroqAgent(symbol, newsContext)
+  } catch (error) {
+    console.error('[Orchestrator] Groq falhou:', error)
   }
 
-  // If both failed, use simulation
-  if (!groqResult && !geminiResult) {
-    console.warn('[Orchestrator] Ambos agentes falharam — usando simulação')
+  if (!groqResult) {
+    console.warn('[Orchestrator] Agente falhou — usando simulação')
     const simulated = getSimulatedAnalysis(symbol)
     return {
       symbol,
@@ -478,16 +341,12 @@ export async function orchestrateAnalysis(
     }
   }
 
-  // Consolidate
-  const consolidated = consolidateResults(groqResult, geminiResult)
-  const sources: AgentSource[] = []
-  if (groqResult) sources.push('groq')
-  if (geminiResult) sources.push('gemini')
+  const consolidated = consolidateResults(groqResult)
 
   return {
     symbol,
     ...consolidated,
-    sources,
+    sources: ['groq'],
     latencyMs: Math.round(performance.now() - t0),
   }
 }

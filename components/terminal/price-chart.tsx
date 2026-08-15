@@ -8,6 +8,7 @@ import {
   ColorType,
   CrosshairMode,
   type IChartApi,
+  type ISeriesApi,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import type { Candle } from '@/lib/market-data'
@@ -19,13 +20,15 @@ interface PriceChartProps {
 export function PriceChart({ candles }: PriceChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
+  const isInitialized = useRef(false)
 
+  // 1. Chart Initialization
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
 
-    // lightweight-charts renders to canvas and cannot parse oklch/lab colors,
-    // so we use explicit hex/rgba values that match the CSS theme tokens.
     const bull = '#3ee08f'
     const bear = '#f0616b'
     const bullFade = 'rgba(62, 224, 143, 0.28)'
@@ -68,6 +71,18 @@ export function PriceChart({ candles }: PriceChartProps) {
     candleSeries.priceScale().applyOptions({
       scaleMargins: { top: 0.08, bottom: 0.28 },
     })
+    candleSeriesRef.current = candleSeries
+
+    const volumeSeries = chart.addSeries(HistogramSeries, {
+      priceFormat: { type: 'volume' },
+      priceScaleId: '',
+    })
+    volumeSeries.priceScale().applyOptions({
+      scaleMargins: { top: 0.78, bottom: 0 },
+    })
+    volumeSeriesRef.current = volumeSeries
+
+    // Initial Data
     candleSeries.setData(
       candles.map((c) => ({
         time: c.time as UTCTimestamp,
@@ -78,13 +93,6 @@ export function PriceChart({ candles }: PriceChartProps) {
       })),
     )
 
-    const volumeSeries = chart.addSeries(HistogramSeries, {
-      priceFormat: { type: 'volume' },
-      priceScaleId: '',
-    })
-    volumeSeries.priceScale().applyOptions({
-      scaleMargins: { top: 0.78, bottom: 0 },
-    })
     volumeSeries.setData(
       candles.map((c) => ({
         time: c.time as UTCTimestamp,
@@ -94,11 +102,39 @@ export function PriceChart({ candles }: PriceChartProps) {
     )
 
     chart.timeScale().fitContent()
+    isInitialized.current = true
 
     return () => {
       chart.remove()
       chartRef.current = null
+      candleSeriesRef.current = null
+      volumeSeriesRef.current = null
+      isInitialized.current = false
     }
+  }, []) // Mount only once per key
+
+  // 2. Real-time Ticks Update
+  useEffect(() => {
+    if (!isInitialized.current || !candleSeriesRef.current || !volumeSeriesRef.current) return
+    const last = candles[candles.length - 1]
+    if (!last) return
+
+    const bullFade = 'rgba(62, 224, 143, 0.28)'
+    const bearFade = 'rgba(240, 97, 107, 0.28)'
+
+    candleSeriesRef.current.update({
+      time: last.time as UTCTimestamp,
+      open: last.open,
+      high: last.high,
+      low: last.low,
+      close: last.close,
+    })
+
+    volumeSeriesRef.current.update({
+      time: last.time as UTCTimestamp,
+      value: last.volume,
+      color: last.close >= last.open ? bullFade : bearFade,
+    })
   }, [candles])
 
   return <div ref={containerRef} className="h-full w-full" />
