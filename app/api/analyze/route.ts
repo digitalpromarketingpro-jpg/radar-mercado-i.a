@@ -9,7 +9,7 @@ export async function POST(request: Request) {
     const newsContext = await fetchNewsContext(symbol)
     const analysis = await orchestrateAnalysis(symbol, newsContext)
 
-    // Retorna contrato retrocompatível + campos extras
+    // Retorna contrato retrocompatível + campos extras (inclui 'signals' para maior detalhamento)
     return NextResponse.json({
       symbol: analysis.symbol,
       trend: analysis.trend,
@@ -18,6 +18,7 @@ export async function POST(request: Request) {
       confidence: analysis.confidence,
       riskLevel: analysis.riskLevel,
       groqInsight: analysis.groqInsight,
+      signals: analysis.signals,
       sources: analysis.sources,
       latencyMs: analysis.latencyMs,
     })

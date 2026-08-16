@@ -27,9 +27,23 @@ export function Terminal({ refreshKey }: TerminalProps) {
     trend: 'neutra',
     loading: true,
     groqInsight: '',
+    signals: [] as Array<{ type: string; label: string; value: string; impact: string }>,
     sources: [] as string[],
     latencyMs: 0,
   })
+  const [aiLastUpdatedAt, setAiLastUpdatedAt] = useState<number | null>(null)
+  // Local clock to force a re-render every second when aiLastUpdatedAt is set
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    let timer: number | undefined
+    if (aiLastUpdatedAt) {
+      timer = window.setInterval(() => setNow(Date.now()), 1000)
+    }
+    return () => {
+      if (timer) clearInterval(timer)
+    }
+  }, [aiLastUpdatedAt])
 
   const [predictiveData, setPredictiveData] = useState<PredictiveAnalysis | null>(null)
   const [predictiveLoading, setPredictiveLoading] = useState(true)
@@ -118,11 +132,14 @@ export function Terminal({ refreshKey }: TerminalProps) {
             trend: data.trend,
             loading: false,
             groqInsight: data.groqInsight || '',
-            sources: data.sources || [],
-            latencyMs: data.latencyMs || 0,
-          })
+          signals: data.signals || [],
+          sources: data.sources || [],
+          latencyMs: data.latencyMs || 0,
+        })
+        setAiLastUpdatedAt(Date.now())
         } else {
-          setAiAnalysis((prev) => ({ ...prev, loading: false, summary: 'Não foi possível gerar a análise agora.' }))
+        setAiAnalysis((prev) => ({ ...prev, loading: false, summary: 'Não foi possível gerar a análise agora.' }))
+        setAiLastUpdatedAt(Date.now())
         }
       } catch (error) {
         console.error(error)
@@ -264,7 +281,7 @@ export function Terminal({ refreshKey }: TerminalProps) {
             <Stat label="Timeframe" value={tf} />
           </div>
 
-          <div className="h-[420px] w-full p-2">
+          <div className="h-[360px] md:h-[420px] w-full p-2">
             {active ? <PriceChart key={active.symbol} candles={active.candles} /> : null}
           </div>
         </section>
@@ -311,12 +328,37 @@ export function Terminal({ refreshKey }: TerminalProps) {
                   </div>
                 )}
 
+                {/* Signals (when available) */}
+                {aiAnalysis.signals && aiAnalysis.signals.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {aiAnalysis.signals.map((s, i) => (
+                        <span
+                          key={i}
+                          className={cn(
+                            'inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium',
+                            s.impact === 'positive' ? 'bg-green-900/30 text-bull' : s.impact === 'negative' ? 'bg-red-900/30 text-bear' : 'bg-panel/30 text-muted-foreground',
+                          )}
+                          title={s.value}
+                        >
+                          {s.label}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="text-[12px] text-muted-foreground">Sinais detectados ({aiAnalysis.signals.length})</div>
+                  </div>
+                )}
+
                 {/* Fallback: if no individual insights, show summary */}
                 {!aiAnalysis.groqInsight && (
-                  <p className="text-sm leading-relaxed text-foreground/90">
-                    {aiAnalysis.summary}
-                  </p>
-                )}
+                      <div>
+                        <p className="text-sm leading-relaxed text-foreground/90">{aiAnalysis.summary}</p>
+                        {/* Show a lightweight last-updated hint so users see the widget refreshed */}
+                        {aiLastUpdatedAt && (
+                              <p className="mt-2 text-[11px] text-muted-foreground">Atualizado há {Math.max(0, Math.round((now - aiLastUpdatedAt) / 1000))}s</p>
+                        )}
+                      </div>
+                    )}
               </div>
             )}
 

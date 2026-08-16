@@ -3,7 +3,7 @@ import YahooFinance from 'yahoo-finance2'
 import { assets as fallbackAssets, type AssetSeries, type Candle } from '@/lib/market-data'
 export const revalidate = 60 // Revalida a cada 60 segundos (ISR cache)
 
-const yahooFinance = new YahooFinance()
+const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] })
 
 const marketConfig = [
   { symbol: 'PETR4', name: 'Petróleo Brasileiro S.A. — Petrobras', yahoo: 'PETR4.SA' },

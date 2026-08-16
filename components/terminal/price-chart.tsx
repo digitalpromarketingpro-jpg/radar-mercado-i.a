@@ -68,8 +68,10 @@ export function PriceChart({ candles }: PriceChartProps) {
       wickUpColor: bull,
       wickDownColor: bear,
     })
+    // Reserve the right proportions between price and volume scales so they don't leave a blank gap.
+    // Ensure the sum of candle bottom + volume top is <= 1.0 to avoid an empty band.
     candleSeries.priceScale().applyOptions({
-      scaleMargins: { top: 0.08, bottom: 0.28 },
+      scaleMargins: { top: 0.08, bottom: 0.18 },
     })
     candleSeriesRef.current = candleSeries
 
@@ -77,8 +79,9 @@ export function PriceChart({ candles }: PriceChartProps) {
       priceFormat: { type: 'volume' },
       priceScaleId: '',
     })
+    // Complementary margin to the candle series (top + bottom ≈ 1.0)
     volumeSeries.priceScale().applyOptions({
-      scaleMargins: { top: 0.78, bottom: 0 },
+      scaleMargins: { top: 0.82, bottom: 0 },
     })
     volumeSeriesRef.current = volumeSeries
 
